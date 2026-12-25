@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7f2">
+    <title>アリの巣の断面図 — コロニーシミュレーション</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.3/p5.min.js"></script>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #202b28;
+        --muted: #78827d;
+        --paper: #f5f7f2;
+        --surface: #fff;
+        --line: #e8ece6;
+        --green: #596e45;
+        --ant: #493328;
+        --food: #d9902f;
+        --building: #8b6950;
+        --water: #6aabc0;
+        --brood: #e6c6a0;
+      }
+      return false;
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: "DM Sans", "Noto Sans JP", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button, input { font: inherit; }
+
+      .topbar {
+        height: 68px;
+        padding: 0 clamp(20px, 5vw, 72px);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--line);
+        background: rgba(255,255,255,.72);
+      }
+
+      .brand { display: flex; align-items: center; gap: 11px; font-weight: 700; letter-spacing: -.03em; }
+      .brand-mark {
+        width: 30px; height: 30px; border-radius: 9px;
+        display: grid; place-items: center; color: white; background: var(--green);
+        font-size: 15px;
+      }
+      .top-note { color: var(--muted); font-size: 12px; letter-spacing: .04em; }
+
+      main { max-width: 1240px; margin: 0 auto; padding: 48px 28px 56px; }
+      .intro { margin-bottom: 29px; }
+      .eyebrow {
+        display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+        color: var(--green); font-size: 11px; font-weight: 700; letter-spacing: .14em;
+      }
+      .eyebrow::before { content: ""; width: 18px; height: 1px; background: var(--green); }
+      h1 { margin: 0; font-size: clamp(29px, 4vw, 43px); letter-spacing: -.055em; line-height: 1.25; }
+      .intro p { margin: 11px 0 0; color: var(--muted); font-size: 14px; line-height: 1.8; }
+
+      .layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 20px; align-items: start; }
+      .card {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+        box-shadow: 0 5px 20px rgba(37, 57, 48, .035);
+      }
+      .simulation-card { overflow: hidden; }
+      .card-head {
+        min-height: 62px; padding: 0 21px; display: flex; align-items: center; justify-content: space-between;
+        border-bottom: 1px solid var(--line);
+      }
+      .card-title { font-size: 13px; font-weight: 700; letter-spacing: -.01em; }
+      .live-indicator { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; }
+      .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #64a47e; }
+      .live-indicator.paused .live-dot { background: #c2c9c4; }
+
+      #simulation { width: 100%; line-height: 0; background: #f7faf6; }
+      #simulation canvas { display: block; }
+      .legend {
+        display: flex; flex-wrap: wrap; gap: 21px; padding: 14px 21px;
+        border-top: 1px solid var(--line); color: #64716b; font-size: 11px;
+      }
+      .legend-item { display: flex; align-items: center; gap: 7px; }
+      .legend-dot { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 50%; }
+      .legend-dot.ants { background: var(--ant); }
+      .legend-dot.queen { background: #c58c5b; }
+      .legend-dot.food { background: var(--food); }
+      .legend-dot.soil { background: var(--building); }
+      .legend-dot.chamber { background: var(--brood); }
+
+      .side-column { display: grid; gap: 16px; }
+      .stats-card, .settings-card { padding: 20px; }
+      .section-heading {
+        display: flex; align-items: center; justify-content: space-between;
+        margin-bottom: 18px; font-size: 13px; font-weight: 700;
+      }
+      .clock { color: var(--muted); font-family: "DM Mono", monospace; font-size: 11px; font-weight: 400; }
+      .metric-main { display: flex; align-items: baseline; gap: 8px; margin-bottom: 16px; }
+      .metric-number { font-size: 38px; line-height: 1; font-weight: 600; letter-spacing: -.06em; }
+      .metric-label { color: var(--muted); font-size: 12px; }
+      .progress-track { height: 6px; display: flex; overflow: hidden; border-radius: 8px; background: #edf0ec; }
+      .progress-segment { height: 100%; transition: width .3s ease; }
+      .progress-segment.dig { background: var(--building); }
+      .stat-list { display: grid; gap: 12px; margin-top: 19px; }
+      .stat-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+      .stat-name { display: flex; align-items: center; gap: 8px; color: #5d6863; }
+      .stat-value { font-family: "DM Mono", monospace; font-size: 12px; font-weight: 500; }
+      .stat-value.food { color: var(--food); }
+      .stat-value.brood { color: #a06e42; }
+      .stat-value.waste { color: #74685b; }
+      .stat-value.weather { color: #4386a0; }
+      .stat-value.deaths { color: #b64b3a; }
+
+      .setting { margin-top: 18px; }
+      .setting:first-of-type { margin-top: 0; }
+      .setting-label { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 9px; font-size: 11px; color: #56625c; }
+      .setting-value { color: var(--ink); font-family: "DM Mono", monospace; font-size: 11px; font-weight: 500; }
+      input[type="range"] {
+        width: 100%; height: 4px; display: block; margin: 0; appearance: none;
+        border-radius: 5px; background: #e7ece7; cursor: pointer;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        width: 14px; height: 14px; appearance: none; border: 2px solid white;
+        border-radius: 50%; background: var(--green); box-shadow: 0 0 0 1px #b8c9bc; cursor: grab;
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 10px; height: 10px; border: 2px solid white;
+        border-radius: 50%; background: var(--green); box-shadow: 0 0 0 1px #b8c9bc; cursor: grab;
+      }
+      .range-ends { display: flex; justify-content: space-between; margin-top: 6px; color: #9aa39e; font-size: 9px; }
+      .controls { display: grid; grid-template-columns: 1fr 44px; gap: 9px; margin-top: 21px; }
+      .button {
+        min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 8px;
+        border: 1px solid transparent; border-radius: 9px; cursor: pointer; font-size: 12px; font-weight: 600;
+        transition: background .15s, transform .15s;
+      }
+      .button:active { transform: translateY(1px); }
+      .button-primary { background: var(--green); color: white; }
+      .button-primary:hover { background: #25674f; }
+      .button-secondary { border-color: var(--line); background: white; color: #69746e; }
+      .button-secondary:hover { background: #f7f9f6; }
+      .button svg { width: 13px; height: 13px; }
+      .note { margin: 15px 0 0; color: #89938d; font-size: 10px; line-height: 1.65; }
+      footer { margin-top: 23px; color: #9aa39e; font-size: 10px; line-height: 1.7; }
+
+      @media (max-width: 820px) {
+        main { padding: 35px 20px 42px; }
+        .layout { grid-template-columns: 1fr; }
+        .side-column { grid-template-columns: 1fr 1fr; align-items: start; }
+      }
+      @media (max-width: 560px) {
+        .topbar { height: 58px; padding: 0 18px; }
+        .top-note { font-size: 10px; }
+        main { padding: 30px 15px 36px; }
+        .side-column { grid-template-columns: 1fr; }
+        .card-head { min-height: 55px; padding: 0 16px; }
+        .legend { padding: 13px 16px; gap: 14px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">∿</span><span>fieldnotes<span style="color:var(--green)"> / lab</span></span></div>
+      <div class="top-note">COLONY SIMULATION · 01</div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="eyebrow">地上と地下をつなぐコロニー</div>
+        <h1>アリの巣の断面図</h1>
+        <p>地表の入口から掘り始め、縦穴を伸ばしながら横穴の部屋を作っていく様子を観察します。</p>
+      </section>
+
+      <div class="layout">
+        <section class="card simulation-card" aria-label="アリの道と巣づくりのシミュレーション">
+          <div class="card-head">
+            <div class="card-title">地上と地下のようす</div>
+            <div class="live-indicator" id="live-indicator"><span class="live-dot"></span><span id="run-state">実行中</span></div>
+          </div>
+          <div id="simulation"></div>
+          <div class="legend" aria-label="シミュレーションの凡例">
+            <span class="legend-item"><span class="legend-dot ants"></span>アリ</span>
+            <span class="legend-item"><span class="legend-dot queen"></span>女王アリ</span>
+            <span class="legend-item"><span class="legend-dot food"></span>餌・道しるべ</span>
+            <span class="legend-item"><span class="legend-dot soil"></span>掘った土</span>
+            <span class="legend-item"><span class="legend-dot chamber"></span>部屋</span>
+          </div>
+        </section>
+
+        <aside class="side-column">
+          <section class="card stats-card" aria-labelledby="stats-heading">
+            <div class="section-heading"><span id="stats-heading">巣の構造と状態</span><span class="clock" id="elapsed">00:00</span></div>
+            <div class="metric-main"><span class="metric-number" id="room-count">0</span><span class="metric-label">部屋</span></div>
+            <div class="progress-track" role="img" aria-label="次の部屋までの掘削進捗">
+              <span class="progress-segment dig" id="dig-progress"></span>
+            </div>
+            <div class="stat-list">
+              <div class="stat-row"><span class="stat-name"><span class="legend-dot chamber"></span>卵・幼虫・サナギ</span><span class="stat-value brood" id="brood-count">0</span></div>
+              <div class="stat-row"><span class="stat-name"><span class="legend-dot food"></span>食料貯蔵</span><span class="stat-value food" id="food-count">0</span></div>
+              <div class="stat-row"><span class="stat-name"><span class="legend-dot soil"></span>ゴミを外へ搬出</span><span class="stat-value waste" id="waste-count">0</span></div>
+              <div class="stat-row"><span class="stat-name"><span class="legend-dot ants"></span>入口 / 天候</span><span class="stat-value weather" id="entrance-status">開放</span></div>
+              <div class="stat-row"><span class="stat-name"><span class="legend-dot ants"></span>餓死したアリ</span><span class="stat-value deaths" id="starved-count">0</span></div>
+            </div>
+          </section>
+
+          <section class="card settings-card" aria-labelledby="settings-heading">
+            <div class="section-heading"><span id="settings-heading">シミュレーション設定</span></div>
+            <div class="setting">
+              <label class="setting-label" for="ant-count"><span>アリの数</span><span class="setting-value" id="ant-count-value">70 匹</span></label>
+              <input id="ant-count" type="range" min="20" max="160" step="10" value="70">
+              <div class="range-ends"><span>20 匹</span><span>160 匹</span></div>
+            </div>
+            <div class="setting">
+              <label class="setting-label" for="ant-speed"><span>アリの移動速度</span><span class="setting-value" id="ant-speed-value">1.0×</span></label>
+              <input id="ant-speed" type="range" min="1" max="50" step="1" value="10">
+              <div class="range-ends"><span>0.1×</span><span>5.0×</span></div>
+            </div>
+            <div class="setting">
+              <label class="setting-label" for="trail-life"><span>道しるべの持続</span><span class="setting-value" id="trail-life-value">25 秒</span></label>
+              <input id="trail-life" type="range" min="5" max="60" step="5" value="25">
+              <div class="range-ends"><span>5 秒</span><span>60 秒</span></div>
+            </div>
+            <div class="setting">
+              <label class="setting-label" for="humidity"><span>湿度・雨の強さ</span><span class="setting-value" id="humidity-value">45%</span></label>
+              <input id="humidity" type="range" min="20" max="100" step="5" value="45">
+              <div class="range-ends"><span>乾燥</span><span>雨</span></div>
+            </div>
+            <div class="controls">
+              <button class="button button-primary" id="toggle-button" type="button">
+                <svg id="toggle-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3.5a.7.7 0 0 1 1.05-.61l6.2 3.59a1.75 1.75 0 0 1 0 3.04l-6.2 3.59A.7.7 0 0 1 5 12.5z"/></svg>
+                <span id="toggle-label">一時停止</span>
+              </button>
+              <button class="button button-secondary" id="reset-button" type="button" aria-label="リセット" title="リセット">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5V2.5M13 5h-2.5"/><path d="M12.1 7a4.7 4.7 0 1 1-1.3-2.8L13 5"/></svg>
+              </button>
+            </div>
+            <p class="note">巣のない状態から掘り始めます。巣内に餌がない状態が続くとアリは餓死します。湿度70%以上で入口をふさぎ始めます。</p>
+          </section>
+        </aside>
+      </div>
+      <footer>巣の断面と行動を学ぶための簡易モデルです。実際の巣は種や土壌、気候によって異なります。</footer>
+    </main>
+
+    <script>
+      const settings = { antCount: 70, speed: 1, trailLifetime: 25, humidity: 45 };
+      const gridSize = 12;
+      let ants = [];
+      let foodPatches = [];
+      let rooms = [];
+      let pheromone = new Float32Array();
+      let columns = 0;
+      let rows = 0;
+      let centerX = 0;
+      let groundY = 0;
+      let excavatedSoil = 0;
+      let moundSoil = 0;
+      let foodStored = 8;
+      let wasteStored = 0;
+      let wasteDisposed = 0;
+      let starvedAnts = 0;
+      let foodConsumed = 0;
+      let brood = [];
+      let queen;
+      let entranceSeal = 0;
+      let waterDepth = 0;
+      let elapsedSeconds = 0;
+      let running = true;
+      let statsRefresh = 0;
+
+      function setup() {
+        const host = document.getElementById("simulation");
+        const canvas = createCanvas(host.clientWidth, canvasHeight());
+        canvas.parent(host);
+        pixelDensity(Math.min(window.devicePixelRatio || 1, 2));
+        resetColony();
+      }
+
+      function canvasHeight() {
+        return Math.max(360, Math.min(540, Math.round(window.innerHeight * 0.57)));
+      }
+
+      function resetColony() {
+        centerX = width / 2;
+        groundY = height * 0.29;
+        excavatedSoil = 0;
+        moundSoil = 0;
+        foodStored = 0;
+        wasteStored = 0;
+        wasteDisposed = 0;
+        starvedAnts = 0;
+        foodConsumed = 0;
+        entranceSeal = 0;
+        waterDepth = 0;
+        elapsedSeconds = 0;
+        brood = [];
+        buildRooms();
+        createPheromoneField();
+        createFoodPatches();
+        queen = { x: centerX - 12, y: groundY - 5, hunger: 0, eggTimer: 22, currentRoom: "entrance", alive: true };
+        ants = [];
+        const foragerCount = Math.min(settings.antCount - 5, Math.round(settings.antCount * 0.78));
+        for (let i = 0; i < settings.antCount; i++) {
+          const role = i < foragerCount ? "forager" : "digger";
+          const ant = {
+            x: centerX + random(-8, 8),
+            y: groundY - 5,
+            speed: role === "digger" ? random(10, 16) : random(24, 38),
+            role,
+            cargo: null,
+            state: "working",
+            hunger: 0,
+            route: [],
+            routeIndex: 0,
+            wait: 0,
+            currentRoom: "entrance",
+            targetPatch: null,
+            nurseTarget: "queen"
+          };
+          ants.push(ant);
+          startRoleTrip(ant);
+        }
+        updateStats();
+      }
+
+      function buildRooms() {
+        const side = Math.min(width * 0.22, 130);
+        rooms = [
+          { id: "nursery", label: "育児室", x: centerX + side, y: groundY + 55, required: 60, w: 91, h: 43, color: "#e7c8a4" },
+          { id: "queen", label: "女王室", x: centerX + side, y: groundY + 125, required: 75, w: 94, h: 47, color: "#dfc4a0" },
+          { id: "pantry", label: "食料庫", x: centerX - side * 1.12, y: groundY + 91, required: 105, w: 92, h: 42, color: "#edd39f" },
+          { id: "waste", label: "ゴミ部屋", x: centerX - side * 1.12, y: groundY + 137, required: 130, w: 86, h: 42, color: "#c5b5a2" },
+          { id: "breeding", label: "繁殖室", x: centerX + side * 0.9, y: groundY + 204, required: 180, w: 92, h: 45, color: "#d7c8b3" }
+        ];
+        updateRoomAccess();
+      }
+
+      function createPheromoneField() {
+        columns = Math.ceil(width / gridSize);
+        rows = Math.ceil(height / gridSize);
+        pheromone = new Float32Array(columns * rows);
+      }
+
+      function createFoodPatches() {
+        foodPatches = [
+          { x: width * 0.12, y: groundY - 22 },
+          { x: width * 0.27, y: groundY - 46 },
+          { x: width * 0.76, y: groundY - 28 },
+          { x: width * 0.9, y: groundY - 55 }
+        ].map((point) => ({
+          ...point,
+          amount: 12,
+          capacity: 12,
+          radius: 18,
+          offsets: Array.from({ length: 12 }, () => ({ x: random(-13, 13), y: random(-10, 10) }))
+        }));
+      }
+
+      function shaftDepth() {
+        const baseDepth = groundY + 12;
+        const maxDepth = height - 24;
+        return baseDepth + Math.min(1, excavatedSoil / 180) * (maxDepth - baseDepth);
+      }
+
+      function shaftPoint() {
+        return { x: centerX, y: shaftDepth() };
+      }
+
+      function roomFor(id) {
+        const room = rooms.find((candidate) => candidate.id === id && candidate.built);
+        if (room) return room;
+        if (id === "entrance") return { id: "entrance", x: centerX, y: groundY + 9, built: true };
+        return rooms.find((candidate) => candidate.id === "nursery" && candidate.built)
+          || roomFor("entrance");
+      }
+
+      function updateRoomAccess() {
+        for (const room of rooms) {
+          room.built = excavatedSoil >= room.required && room.y <= shaftDepth() + 2;
+        }
+      }
+
+      function updateQueen(dt) {
+        if (!queen.alive) return;
+        const nursery = rooms.find((room) => room.id === "nursery" && room.built);
+        const queenRoom = rooms.find((room) => room.id === "queen" && room.built);
+        const home = queenRoom || nursery;
+        if (home) {
+          queen.x = home.x;
+          queen.y = home.y + 8;
+          queen.currentRoom = home.id;
+        } else {
+          queen.x = centerX - 12;
+          queen.y = groundY - 5;
+          queen.currentRoom = "entrance";
+        }
+
+        queen.hunger += dt;
+        if (queen.hunger >= 120 && consumeFood()) {
+          queen.hunger = 0;
+        }
+        if (queen.hunger >= 240) {
+          queen.alive = false;
+          starvedAnts++;
+          return;
+        }
+
+        if (nursery && queen.eggTimer > 0) queen.eggTimer -= dt;
+        if (nursery && queen.eggTimer <= 0 && foodStored > 0 && consumeFood()) {
+          brood.push({ stage: "egg", age: 0 });
+          queen.eggTimer = 30;
+        }
+      }
+
+      function consumeFood() {
+        if (foodStored < 1) return false;
+        foodStored--;
+        foodConsumed++;
+        if (foodConsumed % 3 === 0) wasteStored++;
+        return true;
+      }
+
+      function assignSpecialists() {
+        const hasNursery = rooms.some((room) => room.id === "nursery" && room.built);
+        const hasQueen = rooms.some((room) => room.id === "queen" && room.built);
+        const hasWasteRoom = rooms.some((room) => room.id === "waste" && room.built);
+        const colonySize = ants.length;
+        if (hasNursery && hasQueen) {
+          const nurseGoal = Math.min(colonySize, Math.max(1, Math.floor(colonySize * 0.08)));
+          const nurses = ants.filter((ant) => ant.role === "nurse").length;
+          promoteDiggers("nurse", nurseGoal - nurses);
+        }
+        if (hasWasteRoom) {
+          const cleanerGoal = Math.min(colonySize, Math.max(1, Math.floor(colonySize * 0.06)));
+          const cleaners = ants.filter((ant) => ant.role === "cleaner").length;
+          promoteDiggers("cleaner", cleanerGoal - cleaners);
+        }
+      }
+
+      function promoteDiggers(role, needed) {
+        if (needed <= 0) return;
+        const candidates = ants.filter((ant) =>
+          ant.role === "digger" && !ant.cargo && ant.y > groundY + 2
+        );
+        for (const ant of candidates.slice(0, needed)) {
+          ant.role = role;
+          ant.currentRoom = role === "nurse" ? "nursery" : "waste";
+          ant.nurseTarget = "queen";
+          ant.route = [];
+          ant.routeIndex = 0;
+          startRoleTrip(ant);
+        }
+      }
+
+      function draw() {
+        const dt = Math.min(deltaTime / 1000, 0.05);
+        if (running) {
+          elapsedSeconds += dt;
+          updateWeather(dt);
+          updateColony(dt);
+        }
+        drawScene();
+        if (millis() - statsRefresh > 150) {
+          updateStats();
+          statsRefresh = millis();
+        }
+      }
+
+      function updateWeather(dt) {
+        if (settings.humidity >= 70) {
+          entranceSeal = Math.min(1, entranceSeal + dt * 0.055);
+          if (entranceSeal < 0.96) {
+            waterDepth = Math.min(shaftDepth() - groundY, waterDepth + dt * 9);
+          } else {
+            waterDepth = Math.max(0, waterDepth - dt * 2);
+          }
+        } else {
+          entranceSeal = Math.max(0, entranceSeal - dt * 0.07);
+          waterDepth = Math.max(0, waterDepth - dt * 6);
+        }
+      }
+
+      function updateColony(dt) {
+        for (const patch of foodPatches) {
+          patch.amount = Math.min(patch.capacity, patch.amount + dt * 0.2);
+        }
+        for (let i = 0; i < pheromone.length; i++) {
+          pheromone[i] = Math.max(0, pheromone[i] - dt / settings.trailLifetime);
+        }
+        updateQueen(dt);
+        updateBrood(dt);
+        for (let i = ants.length - 1; i >= 0; i--) {
+          if (updateAnt(ants[i], dt)) {
+            ants.splice(i, 1);
+            starvedAnts++;
+          }
+        }
+        assignSpecialists();
+      }
+
+      function updateAnt(ant, dt) {
+        ant.hunger += dt;
+        if (ant.y > groundY + 2 && ant.hunger >= 120 && consumeFood()) ant.hunger = 0;
+        if (ant.hunger >= 240) return true;
+        if (ant.wait > 0) {
+          ant.wait -= dt;
+          if (ant.wait <= 0) startRoleTrip(ant);
+          return false;
+        }
+        const target = ant.route[ant.routeIndex];
+        if (!target) {
+          startRoleTrip(ant);
+          return false;
+        }
+        if (crossingSealedEntrance(ant, target)) return false;
+
+        const dx = target.x - ant.x;
+        const dy = target.y - ant.y;
+        const distance = Math.hypot(dx, dy);
+        const step = ant.speed * settings.speed * dt;
+        if (distance <= step + 2) {
+          ant.x = target.x;
+          ant.y = target.y;
+          performAction(ant, target);
+          ant.routeIndex++;
+          if (ant.routeIndex >= ant.route.length) startRoleTrip(ant);
+        } else if (distance > 0) {
+          const angle = Math.atan2(dy, dx);
+          ant.x += Math.cos(angle) * step;
+          ant.y += Math.sin(angle) * step;
+          if (ant.role === "forager" && ant.cargo === "food") depositPheromone(ant);
+        }
+      }
+
+      function crossingSealedEntrance(ant, target) {
+        if (entranceSeal < 0.96) return false;
+        return (ant.y > groundY + 2 && target.y < groundY - 2)
+          || (ant.y < groundY - 2 && target.y > groundY + 2);
+      }
+
+      function startRoleTrip(ant) {
+        ant.route = [];
+        ant.routeIndex = 0;
+        if (ant.role === "forager") startForagingTrip(ant);
+        else if (ant.role === "digger") startDiggingTrip(ant);
+        else if (ant.role === "cleaner") startCleaningTrip(ant);
+        else startNursingTrip(ant);
+      }
+
+      function roomToEntry(room, points) {
+        points.push({ x: centerX, y: room.y });
+        points.push({ x: centerX, y: groundY + 9 });
+      }
+
+      function entryToRoom(room, points) {
+        points.push({ x: centerX, y: groundY - 9 });
+        points.push({ x: centerX, y: groundY + 9 });
+        points.push({ x: centerX, y: room.y });
+        points.push({ x: room.x, y: room.y });
+      }
+
+      function startForagingTrip(ant) {
+        const home = rooms.find((room) => room.id === "pantry" && room.built) || roomFor("nursery");
+        const current = roomFor(ant.currentRoom);
+        const patch = chooseFoodPatch();
+        ant.targetPatch = patch;
+        ant.state = "foraging";
+        const points = [];
+        roomToEntry(current, points);
+        points.push({ x: centerX, y: groundY - 9 });
+        points.push({ x: patch.x, y: patch.y, action: "collectFood" });
+        points.push({ x: centerX, y: groundY - 9 });
+        points.push({ x: centerX, y: groundY + 9 });
+        points.push({ x: centerX, y: home.y });
+        points.push({ x: home.x, y: home.y, action: "storeFood", roomId: home.id });
+        ant.route = points;
+      }
+
+      function chooseFoodPatch() {
+        const weights = foodPatches.map((patch) => 1 + pheromoneAt(patch.x, patch.y) * 10);
+        const total = weights.reduce((sum, weight) => sum + weight, 0);
+        let selection = random(total);
+        for (let i = 0; i < foodPatches.length; i++) {
+          selection -= weights[i];
+          if (selection <= 0) return foodPatches[i];
+        }
+        return foodPatches[foodPatches.length - 1];
+      }
+
+      function startDiggingTrip(ant) {
+        ant.state = ant.cargo === "soil" ? "hauling soil" : "digging";
+        const tip = shaftPoint();
+        ant.route = [
+          { x: tip.x, y: tip.y, action: "dig" },
+          { x: centerX, y: groundY + 9 },
+          { x: centerX, y: groundY - 9 },
+          { x: centerX + 13, y: groundY - 8, action: "depositSoil" },
+          { x: centerX, y: groundY - 9 },
+          { x: centerX, y: groundY + 9 },
+          { x: centerX, y: tip.y }
+        ];
+      }
+
+      function startCleaningTrip(ant) {
+        if (!ant.cargo && wasteStored < 1) {
+          ant.wait = 1.5;
+          return;
+        }
+        const room = roomFor("waste");
+        ant.state = "cleaning";
+        const points = [
+          { x: centerX, y: room.y },
+          { x: room.x, y: room.y, action: "collectWaste" }
+        ];
+        roomToEntry(room, points);
+        points.push({ x: centerX, y: groundY - 9 });
+        points.push({ x: centerX + 34, y: groundY - 7, action: "disposeWaste" });
+        points.push({ x: centerX, y: groundY - 9 });
+        points.push({ x: centerX, y: groundY + 9 });
+        points.push({ x: centerX, y: room.y });
+        points.push({ x: room.x, y: room.y });
+        ant.route = points;
+      }
+
+      function startNursingTrip(ant) {
+        const from = roomFor(ant.currentRoom);
+        const to = roomFor(ant.nurseTarget);
+        ant.state = "nursing";
+        ant.route = [
+          { x: centerX, y: from.y },
+          { x: centerX, y: to.y },
+          { x: to.x, y: to.y, action: "nurseRoom", roomId: to.id }
+        ];
+      }
+
+      function performAction(ant, target) {
+        if (target.action === "collectFood") {
+          if (ant.targetPatch && ant.targetPatch.amount >= 1) {
+            ant.targetPatch.amount--;
+            ant.cargo = "food";
+            ant.state = "returning with food";
+          }
+        } else if (target.action === "storeFood" && ant.cargo === "food") {
+          foodStored++;
+          ant.cargo = null;
+          ant.currentRoom = target.roomId;
+        } else if (target.action === "dig" && !ant.cargo) {
+          excavatedSoil++;
+          ant.cargo = "soil";
+          updateRoomAccess();
+        } else if (target.action === "depositSoil" && ant.cargo === "soil") {
+          moundSoil++;
+          ant.cargo = null;
+        } else if (target.action === "collectWaste" && !ant.cargo && wasteStored > 0) {
+          wasteStored--;
+          ant.cargo = "waste";
+        } else if (target.action === "disposeWaste" && ant.cargo === "waste") {
+          wasteDisposed++;
+          ant.cargo = null;
+        } else if (target.action === "nurseRoom") {
+          ant.currentRoom = target.roomId;
+          ant.nurseTarget = ant.currentRoom === "queen" ? "nursery" : "queen";
+        }
+      }
+
+      function updateBrood(dt) {
+        for (let i = brood.length - 1; i >= 0; i--) {
+          const young = brood[i];
+          young.age += dt;
+          const stageDuration = young.stage === "egg" ? 22 : young.stage === "larva" ? 32 : 40;
+          if (young.age >= stageDuration) {
+            if (young.stage === "egg") young.stage = "larva";
+            else if (young.stage === "larva") young.stage = "pupa";
+            else brood.splice(i, 1);
+            young.age = 0;
+          }
+        }
+      }
+
+      function pheromoneAt(x, y) {
+        const column = constrain(Math.floor(x / gridSize), 0, columns - 1);
+        const row = constrain(Math.floor(y / gridSize), 0, rows - 1);
+        return pheromone[row * columns + column] || 0;
+      }
+
+      function depositPheromone(ant) {
+        const column = constrain(Math.floor(ant.x / gridSize), 0, columns - 1);
+        const row = constrain(Math.floor(ant.y / gridSize), 0, rows - 1);
+        const index = row * columns + column;
+        pheromone[index] = Math.min(1, pheromone[index] + 0.04);
+      }
+
+      function drawScene() {
+        background("#eaf1e4");
+        noStroke();
+        fill("#d8c09f");
+        rect(0, groundY, width, height - groundY);
+        fill("#d0b48d");
+        rect(0, groundY + (height - groundY) * 0.52, width, 2);
+        fill("#c6a980");
+        rect(0, groundY + (height - groundY) * 0.78, width, 2);
+        drawPheromoneTrails();
+        drawTunnelNetwork();
+        drawWater();
+        drawRooms();
+        drawFoodPatches();
+        drawEntranceCache();
+        drawMound();
+        drawRain();
+        for (const ant of ants) drawAnt(ant);
+        if (queen.alive) drawQueen(queen.x, queen.y);
+        drawEntrance();
+      }
+
+      function drawPheromoneTrails() {
+        noStroke();
+        for (let i = 0; i < pheromone.length; i++) {
+          if (pheromone[i] < 0.025) continue;
+          const x = (i % columns) * gridSize;
+          const y = Math.floor(i / columns) * gridSize;
+          fill(222, 154, 57, Math.min(90, pheromone[i] * 100));
+          rect(x, y, gridSize + 1, gridSize + 1);
+        }
+      }
+
+      function drawTunnelSegment(x1, y1, x2, y2) {
+        stroke("#74583f");
+        strokeWeight(15);
+        line(x1, y1, x2, y2);
+        stroke("#ead7b7");
+        strokeWeight(9);
+        line(x1, y1, x2, y2);
+      }
+
+      function drawTunnelNetwork() {
+        const depth = shaftDepth();
+        drawTunnelSegment(centerX, groundY, centerX, depth);
+        for (const room of rooms) {
+          if (room.built) drawTunnelSegment(centerX, room.y, room.x, room.y);
+        }
+      }
+
+      function drawWater() {
+        if (waterDepth <= 1) return;
+        const bottom = Math.min(shaftDepth(), groundY + waterDepth);
+        stroke(88, 159, 180, 190);
+        strokeWeight(8);
+        line(centerX, groundY + 6, centerX, bottom);
+        noStroke();
+        fill(99, 174, 193, 110);
+        ellipse(centerX, bottom, 13, 7);
+      }
+
+      function drawRooms() {
+        for (const room of rooms) {
+          if (!room.built) continue;
+          stroke("#8a6c4e");
+          strokeWeight(2);
+          fill(room.color);
+          ellipse(room.x, room.y, room.w, room.h);
+          noStroke();
+          fill("#51463a");
+          textAlign(CENTER, CENTER);
+          textSize(9);
+          text(room.label, room.x, room.y - room.h * 0.28);
+          if (room.id === "nursery") drawBrood(room);
+          if (room.id === "pantry") drawStoredFood(room);
+          if (room.id === "waste") drawStoredWaste(room);
+        }
+      }
+
+      function drawQueen(x, y) {
+        fill("#493328");
+        ellipse(x, y + 7, 17, 8);
+        circle(x - 3, y + 6, 8);
+        circle(x + 5, y + 6, 7);
+        fill("#c58c5b");
+        circle(x + 11, y + 5, 4);
+      }
+
+      function drawBrood(room) {
+        const shown = brood.slice(0, 12);
+        for (let i = 0; i < shown.length; i++) {
+          const x = room.x - 23 + (i % 6) * 9;
+          const y = room.y + 6 + Math.floor(i / 6) * 9;
+          fill(shown[i].stage === "egg" ? "#fff8e9" : shown[i].stage === "larva" ? "#f2dfc4" : "#c99f77");
+          ellipse(x, y, 6, 4);
+        }
+      }
+
+      function drawStoredFood(room) {
+        noStroke();
+        for (let i = 0; i < Math.min(foodStored, 12); i++) {
+          fill("#d9902f");
+          circle(room.x - 25 + (i % 6) * 9, room.y + 7 + Math.floor(i / 6) * 8, 5);
+        }
+      }
+
+      function drawStoredWaste(room) {
+        noStroke();
+        for (let i = 0; i < Math.min(wasteStored, 10); i++) {
+          fill("#78685a");
+          rect(room.x - 22 + (i % 5) * 9, room.y + 6 + Math.floor(i / 5) * 8, 5, 4);
+        }
+      }
+
+      function drawEntranceCache() {
+        const pantryBuilt = rooms.some((room) => room.id === "pantry" && room.built);
+        if (pantryBuilt) return;
+        for (let i = 0; i < Math.min(foodStored, 8); i++) {
+          fill("#d9902f");
+          circle(centerX + 19 + (i % 4) * 7, groundY - 7 + Math.floor(i / 4) * 6, 4);
+        }
+      }
+
+      function drawFoodPatches() {
+        for (const patch of foodPatches) {
+          noFill();
+          stroke("#c99547");
+          strokeWeight(1);
+          circle(patch.x, patch.y, patch.radius * 2);
+          noStroke();
+          for (let i = 0; i < Math.ceil(patch.amount); i++) {
+            const offset = patch.offsets[i];
+            fill("#e3a943");
+            circle(patch.x + offset.x, patch.y + offset.y, 5);
+          }
+        }
+      }
+
+      function drawMound() {
+        if (moundSoil === 0) return;
+        const moundWidth = 42 + Math.min(65, Math.sqrt(moundSoil) * 5);
+        // Keep the spoil heap near a 35-degree stable slope.
+        const moundHeight = Math.min(8 + Math.min(22, Math.sqrt(moundSoil) * 2.2), moundWidth * 0.35);
+        noStroke();
+        fill("#a7b58d");
+        ellipse(centerX, groundY, moundWidth + 24, 13);
+        fill("#a7825d");
+        arc(centerX, groundY + 1, moundWidth, moundHeight * 2, Math.PI, TWO_PI, CHORD);
+        fill("#76553b");
+        ellipse(centerX, groundY + 1, 13, 5);
+      }
+
+      function drawEntrance() {
+        const closed = entranceSeal >= 0.96;
+        noStroke();
+        if (closed) {
+          fill("#92704f");
+          ellipse(centerX, groundY - 1, 15, 8);
+          fill("#d2b18a");
+          ellipse(centerX, groundY - 3, 18, 5);
+        } else {
+          fill("#493328");
+          ellipse(centerX, groundY + 1, 12, 5);
+        }
+      }
+
+      function drawRain() {
+        if (settings.humidity < 70) return;
+        stroke(91, 150, 169, 150);
+        strokeWeight(1);
+        for (let i = 0; i < 32; i++) {
+          const x = (i * 71 + 19) % Math.max(width, 1);
+          const y = (i * 37 + elapsedSeconds * 130) % Math.max(groundY, 1);
+          line(x, y, x - 3, y + 8);
+        }
+      }
+
+      function drawAnt(ant) {
+        push();
+        translate(ant.x, ant.y);
+        const angle = ant.route[ant.routeIndex]
+          ? Math.atan2(ant.route[ant.routeIndex].y - ant.y, ant.route[ant.routeIndex].x - ant.x)
+          : 0;
+        rotate(angle);
+        stroke("#493328");
+        strokeWeight(0.8);
+        line(-1, -1, -3, -4);
+        line(0, 0, -1, -4);
+        line(0, 1, -1, 4);
+        line(1, 1, 3, 4);
+        noStroke();
+        fill("#493328");
+        ellipse(-3, 0, 5, 4);
+        ellipse(0, 0, 4, 3.5);
+        circle(3, 0, 3.5);
+        if (ant.cargo) {
+          fill(ant.cargo === "food" ? "#e6a438" : ant.cargo === "waste" ? "#74685b" : "#9b795c");
+          circle(-7, -2, 3.5);
+        }
+        pop();
+      }
+
+      function updateStats() {
+        const builtRooms = rooms.filter((room) => room.built).length;
+        const nextRoom = rooms.find((room) => !room.built);
+        const progress = nextRoom
+          ? Math.min(100, excavatedSoil / Math.max(1, nextRoom.required) * 100)
+          : 100;
+        document.getElementById("room-count").textContent = builtRooms;
+        document.getElementById("dig-progress").style.width = `${progress}%`;
+        document.getElementById("brood-count").textContent = brood.length;
+        document.getElementById("food-count").textContent = foodStored;
+        document.getElementById("waste-count").textContent = wasteDisposed;
+        document.getElementById("starved-count").textContent = starvedAnts;
+        const status = settings.humidity >= 70
+          ? entranceSeal >= 0.96 ? "雨・閉鎖" : "雨・閉鎖中"
+          : "開放";
+        document.getElementById("entrance-status").textContent = status;
+        const seconds = Math.floor(elapsedSeconds);
+        document.getElementById("elapsed").textContent =
+          `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+      }
+
+      function setRunning(nextRunning) {
+        running = nextRunning;
+        document.getElementById("run-state").textContent = running ? "活動中" : "一時停止中";
+        document.getElementById("live-indicator").classList.toggle("paused", !running);
+        document.getElementById("toggle-label").textContent = running ? "一時停止" : "再開する";
+        document.getElementById("toggle-icon").innerHTML = running
+          ? '<path d="M4.5 3.5h2.3v9H4.5zm4.7 0h2.3v9H9.2z"/>'
+          : '<path d="M5 3.5a.7.7 0 0 1 1.05-.61l6.2 3.59a1.75 1.75 0 0 1 0 3.04l-6.2 3.59A.7.7 0 0 1 5 12.5z"/>';
+      }
+
+      document.getElementById("toggle-button").addEventListener("click", () => setRunning(!running));
+      document.getElementById("reset-button").addEventListener("click", resetColony);
+      document.getElementById("ant-count").addEventListener("input", (event) => {
+        settings.antCount = Number(event.target.value);
+        document.getElementById("ant-count-value").textContent = `${settings.antCount} 匹`;
+        resetColony();
+      });
+      document.getElementById("ant-speed").addEventListener("input", (event) => {
+        settings.speed = Number(event.target.value) / 10;
+        document.getElementById("ant-speed-value").textContent = `${settings.speed.toFixed(1)}×`;
+      });
+      document.getElementById("trail-life").addEventListener("input", (event) => {
+        settings.trailLifetime = Number(event.target.value);
+        document.getElementById("trail-life-value").textContent = `${settings.trailLifetime} 秒`;
+      });
+      document.getElementById("humidity").addEventListener("input", (event) => {
+        settings.humidity = Number(event.target.value);
+        document.getElementById("humidity-value").textContent = `${settings.humidity}%`;
+        updateStats();
+      });
+
+      function windowResized() {
+        const host = document.getElementById("simulation");
+        if (host && width > 0) {
+          resizeCanvas(host.clientWidth, canvasHeight());
+          centerX = width / 2;
+          groundY = height * 0.29;
+          buildRooms();
+          createPheromoneField();
+          createFoodPatches();
+          for (const ant of ants) {
+            ant.x = constrain(ant.x, 4, width - 4);
+            ant.y = constrain(ant.y, 4, height - 4);
+          }
+        }
+      }
+    </script>
+  </body>
+</html>
